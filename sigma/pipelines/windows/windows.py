@@ -16,6 +16,9 @@ generic_logsource_to_windows_audit_event_mapping : Dict = {        # map generic
     "process_creation": {
         "EventID": 4688,
     },
+    "process_termination": {
+        "EventID": 4689,
+    },
     "registry_event": {
         "EventID": 4657,
         "OperationType": [
@@ -34,6 +37,16 @@ generic_logsource_to_windows_audit_event_mapping : Dict = {        # map generic
 }
 
 windows_audit_registry_categories = ("registry_event", "registry_set", "registry_add")
+
+windows_audit_process_termination_fieldmappings = {  # Sysmon taxonomy -> event 4689 fields
+    "Image": "ProcessName",
+}
+
+windows_audit_process_termination_unsupported_fields = [  # Sysmon fields without 4689 counterpart
+    "ProcessGuid",  # not logged by 4689
+    "ProcessId",    # 4689 logs the process id as hexadecimal string
+    "User",         # 4689 splits the account into SubjectUserName/SubjectDomainName
+]
 
 windows_audit_registry_fieldmappings = {     # Sysmon taxonomy -> event 4657 fields
     "Image": "ProcessName",
@@ -216,6 +229,28 @@ def windows_audit_pipeline() -> ProcessingPipeline:
                 rule_conditions=[
                     RuleProcessingItemAppliedCondition(f"windows_{logsource}_logsource")
                     for logsource in windows_audit_registry_categories
+                ]
+            ),
+            # Event 4689 (process termination) contains the process image in ProcessName (not
+            # NewProcessName, which only exists in 4688). Must run before the generic mapping below.
+            ProcessingItem(
+                identifier="windows_audit_process_termination_unsupported_fields",
+                transformation=DetectionItemFailureTransformation(
+                    "windows-audit: fields " + ", ".join(windows_audit_process_termination_unsupported_fields)
+                    + " have no equivalent in Windows Security event 4689"
+                ),
+                field_name_conditions=[
+                    IncludeFieldCondition(fields=windows_audit_process_termination_unsupported_fields),
+                ],
+                rule_conditions=[
+                    RuleProcessingItemAppliedCondition("windows_process_termination_logsource")
+                ]
+            ),
+            ProcessingItem(
+                identifier="windows_audit_process_termination_fieldmappings",
+                transformation=FieldMappingTransformation(windows_audit_process_termination_fieldmappings),
+                rule_conditions=[
+                    RuleProcessingItemAppliedCondition("windows_process_termination_logsource")
                 ]
             ),
             ProcessingItem(
