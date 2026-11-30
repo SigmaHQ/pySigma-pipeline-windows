@@ -172,3 +172,78 @@ def test_windows_audit_registry_eventtype_fails(backend_windows_logosurce_audit)
                     condition: sel
             """)
         )
+
+def _convert_process_creation(backend, detection):
+    return backend.convert(
+        SigmaCollection.from_yaml(f"""
+            title: Windows process creation rule test
+            status: test
+            logsource:
+                category: process_creation
+                product: windows
+            detection:
+{detection}
+                condition: sel
+        """)
+    )
+
+@pytest.mark.parametrize("detection,expected", [
+    (
+        """                sel:
+                    User|contains:
+                        - 'AUTHORI'
+                        - 'AUTORI'""",
+        '(TargetUserName in ("*AUTHORI*", "*AUTORI*") or TargetDomainName in ("*AUTHORI*", "*AUTORI*"))',
+    ),
+    (
+        """                sel:
+                    User|endswith: '\\SYSTEM'""",
+        '(TargetUserName="SYSTEM" or TargetDomainName="SYSTEM")',
+    ),
+    (
+        """                sel:
+                    User|startswith: 'NT AUTHORITY\\'""",
+        '(TargetUserName="NT AUTHORITY" or TargetDomainName="NT AUTHORITY")',
+    ),
+    (
+        """                sel:
+                    User: null""",
+        '(TargetUserName is null or TargetDomainName is null)',
+    ),
+])
+def test_windows_audit_process_creation_user(backend_windows_logosurce_audit, detection, expected):
+    assert _convert_process_creation(backend_windows_logosurce_audit, detection) == [
+        'Channel="Security" and EventID=4688 and ' + expected
+    ]
+
+def test_windows_audit_process_creation_user_with_domain_fails(backend_windows_logosurce_audit):
+    with pytest.raises(SigmaTransformationError, match="4688"):
+        _convert_process_creation(backend_windows_logosurce_audit, """                sel:
+                    User: 'NT AUTHORITY\\SYSTEM'""")
+
+def test_windows_audit_process_creation_integrity_level(backend_windows_logosurce_audit):
+    assert _convert_process_creation(backend_windows_logosurce_audit, """                sel:
+                    IntegrityLevel:
+                        - 'System'
+                        - 'high'
+                        - 'Medium Plus'
+                        - 'S-1-16-4096'""") == [
+        'Channel="Security" and EventID=4688 and '
+        '(MandatoryLabel in ("S-1-16-16384", "S-1-16-12288", "S-1-16-8448", "S-1-16-4096"))'
+    ]
+
+def test_windows_audit_user_mapping_does_not_affect_registry(backend_windows_logosurce_audit):
+    with pytest.raises(SigmaTransformationError, match="4657"):
+        backend_windows_logosurce_audit.convert(
+            SigmaCollection.from_yaml("""
+                title: Windows registry set rule test
+                status: test
+                logsource:
+                    category: registry_set
+                    product: windows
+                detection:
+                    sel:
+                        User|contains: 'AUTHORI'
+                    condition: sel
+            """)
+        )
