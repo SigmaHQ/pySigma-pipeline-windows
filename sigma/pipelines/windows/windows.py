@@ -1,6 +1,6 @@
 from ast import Dict
-from sigma.processing.transformations import AddConditionTransformation, ChangeLogsourceTransformation, FieldMappingTransformation, DetectionItemFailureTransformation
-from sigma.processing.conditions import LogsourceCondition, RuleProcessingItemAppliedCondition, IncludeFieldCondition
+from sigma.processing.transformations import AddConditionTransformation, ChangeLogsourceTransformation, FieldMappingTransformation, DetectionItemFailureTransformation, MapStringTransformation, ReplaceStringTransformation
+from sigma.processing.conditions import LogsourceCondition, RuleProcessingItemAppliedCondition, IncludeFieldCondition, MatchStringCondition
 from sigma.processing.pipeline import ProcessingItem, ProcessingPipeline
 from sigma.pipelines.common import generate_windows_logsource_items, logsource_windows
 
@@ -45,6 +45,72 @@ windows_audit_registry_unsupported_fields = [   # Sysmon taxonomy fields without
     "NewName",      # key/value renames are not logged by 4657
     "User",         # 4657 splits the account into SubjectUserName/SubjectDomainName
 ]
+
+# Sysmon IntegrityLevel names -> mandatory label SIDs (MandatoryLabel field of event 4688)
+windows_audit_integrity_levels = {
+    "Untrusted": "S-1-16-0",
+    "Low": "S-1-16-4096",
+    "Medium": "S-1-16-8192",
+    "Medium Plus": "S-1-16-8448",
+    "High": "S-1-16-12288",
+    "System": "S-1-16-16384",
+    "Protected": "S-1-16-20480",
+}
+windows_audit_integrity_level_mapping = {       # also lower and upper case variants of the names
+    variant: sid
+    for name, sid in windows_audit_integrity_levels.items()
+    for variant in (name, name.lower(), name.upper())
+}
+
+def windows_audit_process_creation_items() -> list[ProcessingItem]:
+    """
+    Event 4688 contains the account of the new process in TargetUserName and TargetDomainName
+    (Windows 10/Server 2016 and later) instead of the User field of Sysmon ("DOMAIN\\user"),
+    and the integrity level as mandatory label SID in MandatoryLabel instead of IntegrityLevel.
+    """
+    def applied():   # condition objects can't be shared between processing items
+        return [RuleProcessingItemAppliedCondition("windows_process_creation_logsource")]
+    return [
+        # User: "*\\user" (endswith) matches the user name, "DOMAIN\\*" (startswith) the domain.
+        ProcessingItem(
+            identifier="windows_audit_process_creation_user_name",
+            transformation=ReplaceStringTransformation(regex="^\\*\\\\([^\\\\]+)$", replacement="\\1"),
+            field_name_conditions=[IncludeFieldCondition(fields=["User"])],
+            rule_conditions=applied(),
+        ),
+        ProcessingItem(
+            identifier="windows_audit_process_creation_user_domain",
+            transformation=ReplaceStringTransformation(regex="^([^\\\\]+)\\\\\\*$", replacement="\\1"),
+            field_name_conditions=[IncludeFieldCondition(fields=["User"])],
+            rule_conditions=applied(),
+        ),
+        ProcessingItem(
+            identifier="windows_audit_process_creation_user_unsupported",
+            transformation=DetectionItemFailureTransformation(
+                "windows-audit: User values with domain and user name can't be matched in "
+                "Windows Security event 4688, which contains them in separate fields"
+            ),
+            field_name_conditions=[IncludeFieldCondition(fields=["User"])],
+            detection_item_conditions=[MatchStringCondition(cond="any", pattern=".*\\\\")],
+            rule_conditions=applied(),
+        ),
+        ProcessingItem(
+            identifier="windows_audit_process_creation_user_fieldmapping",
+            transformation=FieldMappingTransformation({"User": ["TargetUserName", "TargetDomainName"]}),
+            rule_conditions=applied(),
+        ),
+        ProcessingItem(
+            identifier="windows_audit_process_creation_integrity_level",
+            transformation=MapStringTransformation(windows_audit_integrity_level_mapping),
+            field_name_conditions=[IncludeFieldCondition(fields=["IntegrityLevel"])],
+            rule_conditions=applied(),
+        ),
+        ProcessingItem(
+            identifier="windows_audit_process_creation_integrity_level_fieldmapping",
+            transformation=FieldMappingTransformation({"IntegrityLevel": "MandatoryLabel"}),
+            rule_conditions=applied(),
+        ),
+    ]
 
 def windows_logsource_pipeline() -> ProcessingPipeline:
     the_service=generate_windows_logsource_items(
@@ -124,7 +190,7 @@ def windows_audit_pipeline() -> ProcessingPipeline:
                     ]
                 )
             )
-        ] + [
+        ] + windows_audit_process_creation_items() + [
             # Event 4657 (registry value modified) has its own field names: the acting process is
             # ProcessName (not NewProcessName, which only exists in 4688) and the registry key is
             # ObjectName. These items must run before the generic mapping below.

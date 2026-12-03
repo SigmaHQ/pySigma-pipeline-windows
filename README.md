@@ -15,6 +15,14 @@ Currently the pipeline adds support for the following event types (Sigma logsour
     * ps_classic_provider_start
     * ps_classic_script
 
+The `windows-audit` pipeline (`windows_audit_pipeline`) maps generic log sources to Windows Security audit events:
+
+* `process_creation`: event 4688. Field mappings: `Image` → `NewProcessName`, `ParentImage` → `ParentProcessName`,
+  `LogonId` → `SubjectLogonId`, `User` → `TargetUserName` or `TargetDomainName` (`*\user` matches the user name,
+  `DOMAIN\*` the domain, values with domain and user name aren't supported), `IntegrityLevel` → `MandatoryLabel`
+  (integrity level names are mapped to mandatory label SIDs, e.g. `High` → `S-1-16-12288`).
+* `registry_event`, `registry_set`, `registry_add`: event 4657.
+
 This pipelines is currently maintained by:
 
 * [Thomas Patzke](https://github.com/thomaspatzke/)
