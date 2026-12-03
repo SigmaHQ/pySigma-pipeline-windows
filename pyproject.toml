@@ -16,7 +16,7 @@ pysigma = "^2.0"
 
 [tool.poetry.group.dev.dependencies]
 black = ">=25.11,<27.0"
-pytest = "^8.3"
+pytest = ">=8.3,<10.0"
 pytest-cov = ">=6,<8"
 defusedxml = "^0.7"
 
