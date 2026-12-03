@@ -156,6 +156,54 @@ def test_windows_audit_registry_mapping_does_not_affect_process_creation(backend
         """)
     ) == ['Channel="Security" and EventID=4688 and NewProcessName="cmd.exe"']
 
+def test_windows_audit_process_termination(backend_windows_logosurce_audit):
+    assert backend_windows_logosurce_audit.convert(
+        SigmaCollection.from_yaml("""
+            title: Windows process termination rule test
+            status: test
+            logsource:
+                category: process_termination
+                product: windows
+            detection:
+                sel:
+                    Image|endswith: '\\\\evil.exe'
+                condition: sel
+        """)
+    ) == ['Channel="Security" and EventID=4689 and ProcessName endswith "\\evil.exe"']
+
+@pytest.mark.parametrize("field", ["ProcessGuid", "ProcessId", "User"])
+def test_windows_audit_process_termination_unsupported_fields(backend_windows_logosurce_audit, field):
+    with pytest.raises(SigmaTransformationError, match="4689"):
+        backend_windows_logosurce_audit.convert(
+            SigmaCollection.from_yaml(f"""
+                title: Windows process termination rule test
+                status: test
+                logsource:
+                    category: process_termination
+                    product: windows
+                detection:
+                    sel:
+                        {field}: test
+                    condition: sel
+            """)
+        )
+
+def test_windows_audit_process_termination_mapping_does_not_affect_process_creation(backend_windows_logosurce_audit):
+    assert backend_windows_logosurce_audit.convert(
+        SigmaCollection.from_yaml("""
+            title: Windows process creation rule test
+            status: test
+            logsource:
+                category: process_creation
+                product: windows
+            detection:
+                sel:
+                    Image: "cmd.exe"
+                    ProcessId: 4
+                condition: sel
+        """)
+    ) == ['Channel="Security" and EventID=4688 and NewProcessName="cmd.exe" and ProcessId=4']
+
 def test_windows_audit_registry_eventtype_fails(backend_windows_logosurce_audit):
     with pytest.raises(SigmaTransformationError, match="4657"):
         backend_windows_logosurce_audit.convert(

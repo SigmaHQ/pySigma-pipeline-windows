@@ -6,6 +6,9 @@
 
 This is the windows service processing pipeline for pySigma. It provides the package `sigma.pipeline.windows` with the `windows_pipeline` function that returns a ProcessingPipeline object.
 
+The `windows-audit` pipeline (`windows_audit_pipeline`) maps the `process_termination` category to event 4689 of the
+Security log (`Image` → `ProcessName`; `ProcessGuid`, `ProcessId` and `User` aren't supported).
+
 Currently the pipeline adds support for the following event types (Sigma logsource service and category to Channel mapping):
 
 * builtin category
