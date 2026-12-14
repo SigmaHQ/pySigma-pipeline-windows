@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "pysigma-pipeline-windows"
-version = "2.0.0"
+version = "3.0.0"
 description = "pySigma Windows processing pipelines"
 readme = "README.md"
 authors = ["frack113 <frack113@users.noreply.github.com>"]
@@ -11,13 +11,13 @@ packages = [
 ]
 
 [tool.poetry.dependencies]
-python = "^3.10"
-pysigma = "^1.0"
+python = "^3.11"
+pysigma = "^2.0"
 
 [tool.poetry.group.dev.dependencies]
-black = "^25.11.0"
-pytest = "^8.3"
-pytest-cov = "^6.0"
+black = ">=25.11,<27.0"
+pytest = ">=8.3,<10.0"
+pytest-cov = ">=6,<8"
 defusedxml = "^0.7"
 
 [build-system]

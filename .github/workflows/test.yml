@@ -1,28 +1,31 @@
 name: Test
 on:
   push:
-    branches: [ "*" ]
+    branches: [main]
   pull_request:
-    branches: [ "*" ]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
+    timeout-minutes: 15
     strategy:
       matrix:
-        os: [ 'ubuntu-latest' ]
-        python-version: [ '3.10', '3.11', '3.12', '3.13' ]
+        os: ["ubuntu-latest"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Install Poetry
+        run: pipx install poetry
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install Poetry
-        uses: abatilo/actions-poetry@v3.0.0
-        with:
-          poetry-version: '1.8'
+          cache: poetry
       - name: Install dependencies
         run: poetry install
       - name: Run tests
@@ -31,8 +34,8 @@ jobs:
         if: ${{ runner.os == 'Linux' }}
         run: poetry run python print-coverage.py >> $GITHUB_ENV
       - name: Create coverage badge
-        if: ${{ github.repository == 'SigmaHQ/pySigma-pipeline-windows' && github.event_name == 'push' && runner.os == 'Linux' }}
-        uses: schneegans/dynamic-badges-action@v1.7.0
+        if: ${{ github.repository == 'SigmaHQ/pySigma-pipeline-windows' && github.event_name == 'push' && runner.os == 'Linux' && matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' }}
+        uses: schneegans/dynamic-badges-action@v1.9.0
         with:
           auth: ${{ secrets.GIST_SECRET }}
           gistID: 143d6c718b5bbc9fb7c0e33ed06b0f85
